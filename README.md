@@ -57,20 +57,16 @@ Sistema ERP completo para la gestión integral de empresas de catering, eventos 
 - **Validación**: class-validator
 - **Documentación**: Swagger/OpenAPI
 
-### Frontend Web
-- **Framework**: React 18+ con TypeScript
-- **UI Library**: Material-UI (MUI) / Ant Design
-- **Estado**: Redux Toolkit / Zustand
-- **Routing**: React Router v6
-- **Formularios**: React Hook Form + Yup
-- **Gráficos**: Chart.js / Recharts
-- **Calendario**: FullCalendar
-
-### Mobile
-- **Framework**: React Native + TypeScript
-- **UI**: React Native Paper
-- **Navegación**: React Navigation
-- **Estado**: Redux Toolkit
+### Frontend (Flutter)
+- **Framework**: Flutter 3.2+
+- **Lenguaje**: Dart
+- **State Management**: Riverpod
+- **Routing**: GoRouter
+- **UI**: Material Design 3
+- **HTTP**: Dio + Retrofit
+- **Local Storage**: Hive + Shared Preferences
+- **Charts**: FL Chart + Syncfusion
+- **Multiplataforma**: Android, iOS, Web, Desktop
 
 ### DevOps
 - **Contenedores**: Docker + Docker Compose
@@ -101,21 +97,14 @@ catering-erp/
 │   │   └── database/       # Configuración DB
 │   └── prisma/             # Schemas y migraciones
 │
-├── frontend/               # Aplicación Web (React)
-│   ├── src/
-│   │   ├── components/     # Componentes reutilizables
-│   │   ├── pages/          # Páginas principales
-│   │   ├── features/       # Features por módulo
-│   │   ├── services/       # Servicios API
-│   │   ├── store/          # Estado global
-│   │   └── utils/          # Utilidades
-│
-├── mobile/                 # Aplicación Móvil (React Native)
-│   ├── src/
-│   │   ├── screens/
-│   │   ├── components/
-│   │   ├── navigation/
-│   │   └── services/
+├── flutter_app/            # Aplicación Flutter (Android, iOS, Web, Desktop)
+│   ├── lib/
+│   │   ├── core/           # Configuración, temas, rutas
+│   │   ├── data/           # Modelos, repositorios, datasources
+│   │   ├── domain/         # Entidades, casos de uso
+│   │   └── presentation/   # Páginas, widgets, providers
+│   ├── assets/             # Imágenes, fuentes
+│   └── test/               # Tests
 │
 ├── shared/                 # Código compartido entre proyectos
 │   ├── types/              # TypeScript types/interfaces
@@ -128,7 +117,8 @@ catering-erp/
 ## Instalación y Configuración
 
 ### Requisitos Previos
-- Node.js 18+ y npm/yarn
+- Node.js 18+ y npm/yarn (para backend)
+- Flutter SDK 3.2+ (para app)
 - PostgreSQL 14+
 - Docker y Docker Compose (opcional)
 
@@ -143,9 +133,9 @@ cd catering_iautomat
 docker-compose up -d
 
 # El sistema estará disponible en:
-# - Frontend: http://localhost:3000
 # - Backend API: http://localhost:3001
 # - API Docs: http://localhost:3001/api/docs
+# - Flutter App: Ejecutar con `cd flutter_app && flutter run`
 ```
 
 ### Instalación Manual
@@ -165,10 +155,14 @@ npx prisma migrate dev
 # Iniciar backend
 npm run start:dev
 
-# En otra terminal, instalar frontend
-cd ../frontend
-npm install
-npm start
+# En otra terminal, ejecutar Flutter app
+cd ../flutter_app
+flutter pub get
+flutter run -d chrome  # Para web
+# o
+flutter run -d android  # Para Android
+# o
+flutter run -d ios      # Para iOS
 ```
 
 ## Módulos del Sistema
