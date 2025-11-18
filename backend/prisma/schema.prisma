@@ -1,0 +1,923 @@
+// Prisma Schema para ERP Catering
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =====================================================
+// AUTHENTICATION & USERS
+// =====================================================
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  phone     String?
+  avatar    String?
+  role      UserRole @default(USER)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relaciones
+  eventsCreated     Event[]           @relation("EventCreator")
+  eventsAssigned    EventStaff[]
+  clientsManaged    Client[]          @relation("ClientManager")
+  tasksCreated      Task[]            @relation("TaskCreator")
+  tasksAssigned     Task[]            @relation("TaskAssignee")
+  inventoryMoves    InventoryMove[]
+  kitchenOrders     KitchenOrder[]
+  activityLogs      ActivityLog[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  SALES
+  KITCHEN_MANAGER
+  KITCHEN_STAFF
+  WAREHOUSE
+  LOGISTICS
+  USER
+}
+
+// =====================================================
+// CRM - CUSTOMERS & CONTACTS
+// =====================================================
+
+model Client {
+  id             String       @id @default(uuid())
+  type           ClientType   @default(COMPANY)
+  name           String
+  taxId          String?      @unique
+  email          String?
+  phone          String?
+  mobile         String?
+  address        String?
+  city           String?
+  postalCode     String?
+  country        String       @default("España")
+  website        String?
+  notes          String?
+  status         ClientStatus @default(ACTIVE)
+  rating         Int?         // 1-5 estrellas
+  totalRevenue   Decimal      @default(0) @db.Decimal(10, 2)
+  accountManager User?        @relation("ClientManager", fields: [managerId], references: [id])
+  managerId      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  // Relaciones
+  contacts     Contact[]
+  events       Event[]
+  quotes       Quote[]
+  invoices     Invoice[]
+  contracts    Contract[]
+
+  @@map("clients")
+}
+
+enum ClientType {
+  PERSON
+  COMPANY
+  GOVERNMENT
+}
+
+enum ClientStatus {
+  LEAD
+  PROSPECT
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+model Contact {
+  id        String   @id @default(uuid())
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId  String
+  firstName String
+  lastName  String
+  position  String?
+  email     String?
+  phone     String?
+  mobile    String?
+  isPrimary Boolean  @default(false)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("contacts")
+}
+
+// =====================================================
+// EVENTS & BOOKINGS
+// =====================================================
+
+model Event {
+  id             String      @id @default(uuid())
+  code           String      @unique // Código del evento (ej: EVT-2024-001)
+  name           String
+  type           EventType
+  status         EventStatus @default(PENDING)
+  client         Client      @relation(fields: [clientId], references: [id])
+  clientId       String
+  venue          Venue?      @relation(fields: [venueId], references: [id])
+  venueId        String?
+  eventDate      DateTime
+  setupTime      DateTime?
+  startTime      DateTime
+  endTime        DateTime
+  pickupTime     DateTime?
+  guestCount     Int
+  confirmedGuests Int?
+  description    String?
+  specialRequests String?
+  totalPrice     Decimal     @default(0) @db.Decimal(10, 2)
+  deposit        Decimal?    @db.Decimal(10, 2)
+  balance        Decimal?    @db.Decimal(10, 2)
+  createdBy      User        @relation("EventCreator", fields: [createdById], references: [id])
+  createdById    String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  // Relaciones
+  quote          Quote?
+  menu           EventMenu?
+  staff          EventStaff[]
+  equipment      EventEquipment[]
+  tasks          Task[]
+  loadSheets     LoadSheet[]
+  kitchenOrders  KitchenOrder[]
+  invoices       Invoice[]
+
+  @@map("events")
+}
+
+enum EventType {
+  WEDDING
+  CORPORATE
+  BIRTHDAY
+  BAPTISM
+  COMMUNION
+  CONFERENCE
+  GALA
+  COCKTAIL
+  BUFFET
+  MENU
+  OTHER
+}
+
+enum EventStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  POSTPONED
+}
+
+model Venue {
+  id          String   @id @default(uuid())
+  name        String
+  type        VenueType
+  address     String?
+  city        String?
+  postalCode  String?
+  capacity    Int
+  hasKitchen  Boolean  @default(false)
+  hasTables   Boolean  @default(false)
+  hasChairs   Boolean  @default(false)
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relaciones
+  events Event[]
+
+  @@map("venues")
+}
+
+enum VenueType {
+  OWN_VENUE      // Finca propia
+  CLIENT_VENUE   // Finca del cliente
+  EXTERNAL_VENUE // Finca externa
+  RESTAURANT
+  HOTEL
+  OTHER
+}
+
+model EventStaff {
+  id          String   @id @default(uuid())
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId     String
+  user        User     @relation(fields: [userId], references: [id])
+  userId      String
+  role        StaffRole
+  startTime   DateTime
+  endTime     DateTime
+  hours       Decimal? @db.Decimal(5, 2)
+  hourlyRate  Decimal? @db.Decimal(8, 2)
+  totalCost   Decimal? @db.Decimal(10, 2)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("event_staff")
+}
+
+enum StaffRole {
+  CHEF
+  SOUS_CHEF
+  COOK
+  WAITER
+  HEAD_WAITER
+  BARTENDER
+  HELPER
+  DRIVER
+  COORDINATOR
+}
+
+// =====================================================
+// QUOTES & CONTRACTS
+// =====================================================
+
+model Quote {
+  id          String      @id @default(uuid())
+  code        String      @unique
+  client      Client      @relation(fields: [clientId], references: [id])
+  clientId    String
+  event       Event?      @relation(fields: [eventId], references: [id])
+  eventId     String?     @unique
+  status      QuoteStatus @default(DRAFT)
+  validUntil  DateTime
+  subtotal    Decimal     @db.Decimal(10, 2)
+  tax         Decimal     @db.Decimal(10, 2)
+  discount    Decimal?    @db.Decimal(10, 2)
+  total       Decimal     @db.Decimal(10, 2)
+  notes       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relaciones
+  items QuoteItem[]
+
+  @@map("quotes")
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+model QuoteItem {
+  id          String  @id @default(uuid())
+  quote       Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  quoteId     String
+  description String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(10, 2)
+  total       Decimal @db.Decimal(10, 2)
+  order       Int     @default(0)
+
+  @@map("quote_items")
+}
+
+model Contract {
+  id            String         @id @default(uuid())
+  code          String         @unique
+  client        Client         @relation(fields: [clientId], references: [id])
+  clientId      String
+  type          ContractType
+  startDate     DateTime
+  endDate       DateTime?
+  value         Decimal        @db.Decimal(10, 2)
+  paymentTerms  String?
+  terms         String?
+  status        ContractStatus @default(ACTIVE)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@map("contracts")
+}
+
+enum ContractType {
+  EVENT
+  COLLECTIVITY
+  RESTAURANT
+  MAINTENANCE
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+  RENEWED
+}
+
+// =====================================================
+// MENUS & RECIPES
+// =====================================================
+
+model Menu {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  type        MenuType
+  season      Season?
+  pricePerPerson Decimal? @db.Decimal(10, 2)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relaciones
+  courses     MenuCourse[]
+  events      EventMenu[]
+
+  @@map("menus")
+}
+
+enum MenuType {
+  COCKTAIL
+  BUFFET
+  SEATED_MENU
+  TASTING_MENU
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum Season {
+  SPRING
+  SUMMER
+  AUTUMN
+  WINTER
+  ALL_YEAR
+}
+
+model MenuCourse {
+  id          String      @id @default(uuid())
+  menu        Menu        @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  menuId      String
+  courseType  CourseType
+  order       Int
+  dish        Dish        @relation(fields: [dishId], references: [id])
+  dishId      String
+  servings    Int         @default(1)
+
+  @@map("menu_courses")
+}
+
+enum CourseType {
+  APPETIZER
+  STARTER
+  SOUP
+  SALAD
+  MAIN_COURSE
+  SIDE_DISH
+  DESSERT
+  CHEESE
+  COFFEE
+  BEVERAGE
+}
+
+model Dish {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  name          String
+  description   String?
+  category      DishCategory
+  preparationTime Int?   // minutos
+  cookingTime   Int?     // minutos
+  difficulty    DifficultyLevel?
+  servingSize   Int      @default(1) // porciones
+  unitCost      Decimal? @db.Decimal(10, 2)
+  sellingPrice  Decimal? @db.Decimal(10, 2)
+  isActive      Boolean  @default(true)
+  imageUrl      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relaciones
+  ingredients   DishIngredient[]
+  allergens     DishAllergen[]
+  menuCourses   MenuCourse[]
+
+  @@map("dishes")
+}
+
+enum DishCategory {
+  APPETIZER
+  STARTER
+  MAIN_COURSE
+  DESSERT
+  SIDE_DISH
+  SAUCE
+  BREAD
+  BEVERAGE
+}
+
+enum DifficultyLevel {
+  EASY
+  MEDIUM
+  HARD
+  EXPERT
+}
+
+model DishIngredient {
+  id           String      @id @default(uuid())
+  dish         Dish        @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  dishId       String
+  ingredient   Ingredient  @relation(fields: [ingredientId], references: [id])
+  ingredientId String
+  quantity     Decimal     @db.Decimal(10, 3)
+  unit         Unit
+  notes        String?
+
+  @@map("dish_ingredients")
+}
+
+model EventMenu {
+  id        String   @id @default(uuid())
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId   String   @unique
+  menu      Menu     @relation(fields: [menuId], references: [id])
+  menuId    String
+  guests    Int
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("event_menus")
+}
+
+// =====================================================
+// INVENTORY & INGREDIENTS
+// =====================================================
+
+model Ingredient {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  category    IngredientCategory
+  unit        Unit
+  unitCost    Decimal? @db.Decimal(10, 3)
+  supplier    String?
+  minStock    Decimal? @db.Decimal(10, 2)
+  currentStock Decimal @default(0) @db.Decimal(10, 2)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relaciones
+  dishIngredients DishIngredient[]
+  allergens       IngredientAllergen[]
+  batches         IngredientBatch[]
+  movements       InventoryMove[]
+
+  @@map("ingredients")
+}
+
+enum IngredientCategory {
+  MEAT
+  FISH
+  SEAFOOD
+  VEGETABLES
+  FRUITS
+  DAIRY
+  GRAINS
+  LEGUMES
+  OILS
+  SPICES
+  BEVERAGES
+  ALCOHOLIC_BEVERAGES
+  BAKERY
+  FROZEN
+  CANNED
+  DRY_GOODS
+  CLEANING
+  DISPOSABLES
+}
+
+enum Unit {
+  KG
+  G
+  L
+  ML
+  UNIT
+  DOZEN
+  BOX
+  BAG
+  BOTTLE
+  CAN
+}
+
+model IngredientBatch {
+  id             String     @id @default(uuid())
+  ingredient     Ingredient @relation(fields: [ingredientId], references: [id])
+  ingredientId   String
+  batchNumber    String
+  quantity       Decimal    @db.Decimal(10, 2)
+  purchaseDate   DateTime
+  expiryDate     DateTime?
+  supplier       String?
+  purchasePrice  Decimal?   @db.Decimal(10, 2)
+  status         BatchStatus @default(AVAILABLE)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@map("ingredient_batches")
+}
+
+enum BatchStatus {
+  AVAILABLE
+  RESERVED
+  CONSUMED
+  EXPIRED
+  DAMAGED
+}
+
+model InventoryMove {
+  id           String          @id @default(uuid())
+  type         MovementType
+  ingredient   Ingredient      @relation(fields: [ingredientId], references: [id])
+  ingredientId String
+  quantity     Decimal         @db.Decimal(10, 2)
+  unit         Unit
+  reason       String?
+  reference    String?         // Referencia a pedido, evento, etc.
+  user         User            @relation(fields: [userId], references: [id])
+  userId       String
+  createdAt    DateTime        @default(now())
+
+  @@map("inventory_moves")
+}
+
+enum MovementType {
+  PURCHASE
+  PRODUCTION
+  CONSUMPTION
+  ADJUSTMENT
+  WASTE
+  EXPIRED
+  TRANSFER
+  RETURN
+}
+
+// =====================================================
+// ALLERGENS
+// =====================================================
+
+model Allergen {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  code        String   @unique
+  icon        String?
+  description String?
+
+  // Relaciones
+  ingredients IngredientAllergen[]
+  dishes      DishAllergen[]
+
+  @@map("allergens")
+}
+
+model IngredientAllergen {
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  ingredientId String
+  allergen     Allergen   @relation(fields: [allergenId], references: [id], onDelete: Cascade)
+  allergenId   String
+
+  @@id([ingredientId, allergenId])
+  @@map("ingredient_allergens")
+}
+
+model DishAllergen {
+  dish       Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  dishId     String
+  allergen   Allergen @relation(fields: [allergenId], references: [id], onDelete: Cascade)
+  allergenId String
+
+  @@id([dishId, allergenId])
+  @@map("dish_allergens")
+}
+
+// =====================================================
+// KITCHEN & PRODUCTION
+// =====================================================
+
+model KitchenOrder {
+  id            String             @id @default(uuid())
+  code          String             @unique
+  event         Event              @relation(fields: [eventId], references: [id])
+  eventId       String
+  productionDate DateTime
+  status        ProductionStatus   @default(PENDING)
+  preparedBy    User?              @relation(fields: [preparedById], references: [id])
+  preparedById  String?
+  notes         String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  // Relaciones
+  items KitchenOrderItem[]
+
+  @@map("kitchen_orders")
+}
+
+enum ProductionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  DELIVERED
+  CANCELLED
+}
+
+model KitchenOrderItem {
+  id             String       @id @default(uuid())
+  order          KitchenOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId        String
+  description    String
+  quantity       Int
+  unit           Unit
+  status         ItemStatus   @default(PENDING)
+  notes          String?
+
+  @@map("kitchen_order_items")
+}
+
+enum ItemStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// =====================================================
+// EQUIPMENT & LOGISTICS
+// =====================================================
+
+model Equipment {
+  id          String         @id @default(uuid())
+  code        String         @unique
+  name        String
+  type        EquipmentType
+  category    String?
+  quantity    Int            @default(1)
+  available   Int            @default(1)
+  condition   ConditionType  @default(GOOD)
+  purchaseDate DateTime?
+  cost        Decimal?       @db.Decimal(10, 2)
+  location    String?
+  notes       String?
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  // Relaciones
+  eventEquipment EventEquipment[]
+  loadSheetItems LoadSheetItem[]
+
+  @@map("equipment")
+}
+
+enum EquipmentType {
+  TABLEWARE      // Vajilla
+  GLASSWARE      // Cristalería
+  CUTLERY        // Cubertería
+  FURNITURE      // Mobiliario
+  LINEN          // Mantelería
+  KITCHEN        // Equipo de cocina
+  TRANSPORTATION // Transporte
+  DECORATION     // Decoración
+  AUDIO_VISUAL   // Audio/Visual
+  COOLING        // Refrigeración
+  HEATING        // Calentamiento
+  OTHER
+}
+
+enum ConditionType {
+  NEW
+  EXCELLENT
+  GOOD
+  FAIR
+  POOR
+  DAMAGED
+  UNDER_REPAIR
+}
+
+model EventEquipment {
+  id          String    @id @default(uuid())
+  event       Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId     String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id])
+  equipmentId String
+  quantity    Int
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("event_equipment")
+}
+
+model LoadSheet {
+  id          String      @id @default(uuid())
+  code        String      @unique
+  event       Event       @relation(fields: [eventId], references: [id])
+  eventId     String
+  type        LoadType
+  status      LoadStatus  @default(PENDING)
+  loadDate    DateTime
+  returnDate  DateTime?
+  driver      String?
+  vehicle     String?
+  notes       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relaciones
+  items LoadSheetItem[]
+
+  @@map("load_sheets")
+}
+
+enum LoadType {
+  SETUP       // Montaje
+  PICKUP      // Recogida
+  DELIVERY    // Entrega
+  RETURN      // Devolución
+}
+
+enum LoadStatus {
+  PENDING
+  LOADED
+  IN_TRANSIT
+  DELIVERED
+  RETURNED
+  COMPLETED
+}
+
+model LoadSheetItem {
+  id          String    @id @default(uuid())
+  loadSheet   LoadSheet @relation(fields: [loadSheetId], references: [id], onDelete: Cascade)
+  loadSheetId String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id])
+  equipmentId String
+  quantity    Int
+  loaded      Boolean   @default(false)
+  returned    Boolean   @default(false)
+  notes       String?
+
+  @@map("load_sheet_items")
+}
+
+// =====================================================
+// INVOICING
+// =====================================================
+
+model Invoice {
+  id          String        @id @default(uuid())
+  code        String        @unique
+  client      Client        @relation(fields: [clientId], references: [id])
+  clientId    String
+  event       Event?        @relation(fields: [eventId], references: [id])
+  eventId     String?
+  issueDate   DateTime      @default(now())
+  dueDate     DateTime
+  subtotal    Decimal       @db.Decimal(10, 2)
+  tax         Decimal       @db.Decimal(10, 2)
+  total       Decimal       @db.Decimal(10, 2)
+  paid        Decimal       @default(0) @db.Decimal(10, 2)
+  balance     Decimal       @db.Decimal(10, 2)
+  status      InvoiceStatus @default(PENDING)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Relaciones
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@map("invoices")
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid())
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  description String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(10, 2)
+  total       Decimal @db.Decimal(10, 2)
+  order       Int     @default(0)
+
+  @@map("invoice_items")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  invoice       Invoice       @relation(fields: [invoiceId], references: [id])
+  invoiceId     String
+  amount        Decimal       @db.Decimal(10, 2)
+  paymentDate   DateTime      @default(now())
+  paymentMethod PaymentMethod
+  reference     String?
+  notes         String?
+  createdAt     DateTime      @default(now())
+
+  @@map("payments")
+}
+
+enum PaymentMethod {
+  CASH
+  CREDIT_CARD
+  DEBIT_CARD
+  BANK_TRANSFER
+  CHECK
+  PAYPAL
+  OTHER
+}
+
+// =====================================================
+// TASKS & WORKFLOW
+// =====================================================
+
+model Task {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  priority    Priority   @default(MEDIUM)
+  status      TaskStatus @default(TODO)
+  dueDate     DateTime?
+  event       Event?     @relation(fields: [eventId], references: [id])
+  eventId     String?
+  createdBy   User       @relation("TaskCreator", fields: [createdById], references: [id])
+  createdById String
+  assignedTo  User?      @relation("TaskAssignee", fields: [assignedToId], references: [id])
+  assignedToId String?
+  completedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("tasks")
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  CANCELLED
+}
+
+// =====================================================
+// ACTIVITY LOG
+// =====================================================
+
+model ActivityLog {
+  id         String   @id @default(uuid())
+  user       User?    @relation(fields: [userId], references: [id])
+  userId     String?
+  action     String
+  entity     String
+  entityId   String
+  details    String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@map("activity_logs")
+}
